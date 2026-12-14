@@ -12,14 +12,15 @@ spec:
       command:
       - sh
       - -c
-      - mkdir -p /repo && echo 'notes on the failing test' > /repo/notes
+      - mkdir -p /work && echo 'notes on the failing test' > /work/notes
   - name: attempt
     actor:
       forkFrom: repo
       command:
       - sh
       - -c
-      - 'echo ''{{inputs.parameters.approach}}: fixed using'' $(cat /repo/notes)'
+      - 'printf ''{"approach": "%s", "used": "%s"}'' ''{{inputs.parameters.approach}}''
+        "$(cat /work/notes)"'
     inputs:
       parameters:
       - name: approach

@@ -12,14 +12,19 @@ with Workflow(generate_name="actor-parallel-attempts-", entrypoint="main") as w:
         name="study",
         key="repo",
         image=ALPINE,
-        command=["sh", "-c", "mkdir -p /repo && echo 'notes on the failing test' > /repo/notes"],
+        command=["sh", "-c", "mkdir -p /work && echo 'notes on the failing test' > /work/notes"],
     )
     # Each call starts in its own copy of the "repo" actor.
     attempt = Actor(
         name="attempt",
         fork_from="repo",
         inputs=[Parameter(name="approach")],
-        command=["sh", "-c", "echo '{{inputs.parameters.approach}}: fixed using' $(cat /repo/notes)"],
+        # Results of a loop are aggregated as JSON, so each attempt prints a JSON object.
+        command=[
+            "sh",
+            "-c",
+            'printf \'{"approach": "%s", "used": "%s"}\' \'{{inputs.parameters.approach}}\' "$(cat /work/notes)"',
+        ],
     )
     # Back in the original actor, which the attempts did not change.
     review = Actor(

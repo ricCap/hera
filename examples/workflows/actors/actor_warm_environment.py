@@ -12,14 +12,14 @@ with Workflow(generate_name="actor-warm-environment-", entrypoint="main") as w:
         name="warm",
         key="toolchain",
         image=ALPINE,
-        command=["sh", "-c", "mkdir -p /src/api /src/storage && echo built > /src/build.log"],
+        command=["sh", "-c", "mkdir -p /work/api /work/storage && echo built > /work/build.log"],
     )
     # Each call runs in its own copy of the warm environment.
     test = Actor(
         name="test",
         fork_from="toolchain",
         inputs=[Parameter(name="packages")],
-        command=["sh", "-c", "cat /src/build.log && echo testing {{inputs.parameters.packages}}"],
+        command=["sh", "-c", "cat /work/build.log && echo testing {{inputs.parameters.packages}}"],
     )
     with DAG(name="main"):
         warm() >> [
