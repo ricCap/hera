@@ -5,61 +5,83 @@ metadata:
 spec:
   entrypoint: main
   templates:
+  - name: approve
+    suspend: {}
+  - name: main
+    steps:
+    - - name: plan
+        template: plan
+        arguments:
+          parameters:
+          - name: model
+            value: '{{workflow.parameters.model}}'
+    - - name: approve
+        template: approve
+    - - name: implement
+        template: implement
+        arguments:
+          parameters:
+          - name: model
+            value: '{{workflow.parameters.model}}'
   - name: plan
     timeout: 20m
     actor:
       image: localhost:5000/opencode-agent@sha256:19cf6bc0536c1c5fd7ebc6116b65244ea5451962b817d1464664e30f048a9fe9
       key: coder
-      args:
-      - |-
-        set -e; mkdir -p /work && cd /work && git init -q
-        cat > calc.py <<'EOF'
-        def average(xs):
-            return sum(xs) / len(xs) + 1
-        EOF
-        cat > test_calc.py <<'EOF'
-        import unittest
-        from calc import average
-        class T(unittest.TestCase):
-            def test_average(self):
-                self.assertEqual(average([2, 4]), 3)
-        EOF
-        opencode run --standalone --auto -m openrouter/{{workflow.parameters.model}} 'The test in test_calc.py fails. Find the cause and describe the fix in two sentences. Do not edit any file yet.'
+      source: |-
+        import os
+        import sys
+        sys.path.append(os.getcwd())
+        import json
+        try: model = json.loads(r'''{{inputs.parameters.model}}''')
+        except: model = r'''{{inputs.parameters.model}}'''
+
+        import subprocess
+        from pathlib import Path
+        repo = Path('/work')
+        repo.mkdir(exist_ok=True)
+        subprocess.run(['git', 'init', '-q'], cwd=repo, check=True)
+        (repo / 'calc.py').write_text('def average(xs):\n    return sum(xs) / len(xs) + 1\n')
+        (repo / 'test_calc.py').write_text('import unittest\nfrom calc import average\nclass T(unittest.TestCase):\n    def test_average(self):\n        self.assertEqual(average([2, 4]), 3)\n')
+        prompt = 'The test in test_calc.py fails. Find the cause and describe the fix in two sentences. Do not edit any file.'
+        subprocess.run(['opencode', 'run', '--standalone', '--auto', '-m', f'openrouter/{model}', prompt], cwd=repo, check=True)
       command:
-      - sh
-      - -c
+      - python3
       env:
       - name: OPENROUTER_API_KEY
         value: placeholder
       - name: HOME
         value: /root
-  - name: approve
-    suspend: {}
+    inputs:
+      parameters:
+      - name: model
   - name: implement
     timeout: 20m
     actor:
       key: coder
-      args:
-      - |-
-        set -e; cd /work
-        opencode run --standalone --auto -m openrouter/{{workflow.parameters.model}} --continue 'Approved. Apply the fix you described, then run python3 -m unittest.'
-        echo '--- after the agent ---'; cat calc.py; python3 -m unittest
+      source: |-
+        import os
+        import sys
+        sys.path.append(os.getcwd())
+        import json
+        try: model = json.loads(r'''{{inputs.parameters.model}}''')
+        except: model = r'''{{inputs.parameters.model}}'''
+
+        import subprocess
+        prompt = 'Approved. Apply the fix you described, then run python3 -m unittest.'
+        subprocess.run(['opencode', 'run', '--standalone', '--auto', '--continue', '-m', f'openrouter/{model}', prompt], cwd='/work', check=True)
+        print(open('/work/calc.py').read())
+        subprocess.run(['python3', '-m', 'unittest'], cwd='/work', check=True)
       command:
-      - sh
-      - -c
+      - python3
       env:
       - name: OPENROUTER_API_KEY
         value: placeholder
       - name: HOME
         value: /root
-  - name: main
-    steps:
-    - - name: plan
-        template: plan
-    - - name: approve
-        template: approve
-    - - name: implement
-        template: implement
+    inputs:
+      parameters:
+      - name: model
   arguments:
     parameters:
     - name: model

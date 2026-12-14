@@ -10,58 +10,65 @@ Prototype: actor templates need pipekit/argo-workflows#42 and a real Agent Subst
 installed (`npm install -g @opencode/cli@2.5.1` on node:22-bookworm-slim, with git and python3).
 """
 
-from hera.workflows import Actor, Env, Steps, Suspend, Workflow
+from hera.workflows import Env, Steps, Suspend, Workflow, actor
 
 OPENCODE = "localhost:5000/opencode-agent@sha256:19cf6bc0536c1c5fd7ebc6116b65244ea5451962b817d1464664e30f048a9fe9"
 
 # Literal values only: the gateway replaces the placeholder key on its way to openrouter.ai.
 ENV = [Env(name="OPENROUTER_API_KEY", value="placeholder"), Env(name="HOME", value="/root")]
-OPENCODE_RUN = "opencode run --standalone --auto -m openrouter/{{workflow.parameters.model}}"
+
+
+@actor(key="coder", image=OPENCODE, command=["python3"], env=ENV, timeout="20m")
+def plan(model: str):
+    import subprocess
+    from pathlib import Path
+
+    # A small repository with a failing test.
+    repo = Path("/work")
+    repo.mkdir(exist_ok=True)
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    (repo / "calc.py").write_text("def average(xs):\n    return sum(xs) / len(xs) + 1\n")
+    (repo / "test_calc.py").write_text(
+        "import unittest\n"
+        "from calc import average\n"
+        "class T(unittest.TestCase):\n"
+        "    def test_average(self):\n"
+        "        self.assertEqual(average([2, 4]), 3)\n"
+    )
+
+    prompt = (
+        "The test in test_calc.py fails. Find the cause and describe the fix in two sentences. Do not edit any file."
+    )
+    subprocess.run(
+        ["opencode", "run", "--standalone", "--auto", "-m", f"openrouter/{model}", prompt],
+        cwd=repo,
+        check=True,
+    )
+
+
+@actor(key="coder", command=["python3"], env=ENV, timeout="20m")
+def implement(model: str):
+    import subprocess
+
+    # Same actor: the repository and opencode's session are as `plan` left them.
+    prompt = "Approved. Apply the fix you described, then run python3 -m unittest."
+    subprocess.run(
+        ["opencode", "run", "--standalone", "--auto", "--continue", "-m", f"openrouter/{model}", prompt],
+        cwd="/work",
+        check=True,
+    )
+    print(open("/work/calc.py").read())
+    subprocess.run(["python3", "-m", "unittest"], cwd="/work", check=True)
+
 
 with Workflow(
     generate_name="actor-opencode-",
     entrypoint="main",
     arguments={"model": "nvidia/nemotron-3.5-super-vl:free"},
 ) as w:
-    plan = Actor(
-        name="plan",
-        key="coder",
-        image=OPENCODE,
-        env=ENV,
-        timeout="20m",
-        command=["sh", "-c"],
-        args=[
-            "set -e; mkdir -p /work && cd /work && git init -q\n"
-            "cat > calc.py <<'EOF'\n"
-            "def average(xs):\n"
-            "    return sum(xs) / len(xs) + 1\n"
-            "EOF\n"
-            "cat > test_calc.py <<'EOF'\n"
-            "import unittest\n"
-            "from calc import average\n"
-            "class T(unittest.TestCase):\n"
-            "    def test_average(self):\n"
-            "        self.assertEqual(average([2, 4]), 3)\n"
-            "EOF\n"
-            f"{OPENCODE_RUN} 'The test in test_calc.py fails. Find the cause and describe the fix in two sentences. "
-            "Do not edit any file yet.'"
-        ],
-    )
     # The actor is suspended while a person reads the plan: no compute.
     approve = Suspend(name="approve")
-    implement = Actor(
-        name="implement",
-        key="coder",
-        env=ENV,
-        timeout="20m",
-        command=["sh", "-c"],
-        args=[
-            "set -e; cd /work\n"
-            f"{OPENCODE_RUN} --continue 'Approved. Apply the fix you described, then run python3 -m unittest.'\n"
-            "echo '--- after the agent ---'; cat calc.py; python3 -m unittest"
-        ],
-    )
     with Steps(name="main"):
-        plan()
+        plan(arguments={"model": "{{workflow.parameters.model}}"})
         approve()
-        implement()
+        implement(arguments={"model": "{{workflow.parameters.model}}"})
