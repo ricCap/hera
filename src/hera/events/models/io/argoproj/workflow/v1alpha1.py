@@ -11,6 +11,7 @@ from hera.shared._pydantic import APIBaseModel
 
 from ...k8s.api.core import v1
 from ...k8s.api.policy import v1 as v1_2
+from ...k8s.apimachinery.pkg.api import resource as resource_1
 from ...k8s.apimachinery.pkg.apis.meta import v1 as v1_1
 from ...k8s.apimachinery.pkg.util import intstr
 
@@ -641,6 +642,22 @@ class WorkflowSetRequest(APIBaseModel):
     phase: str | None = None
 
 
+class ActorGC(APIBaseModel):
+    strategy: Annotated[
+        str | None,
+        Field(
+            description=(
+                "Strategy is OnWorkflowCompletion, the default: the keyed actors are"
+                " deleted when the workflow completes. Or Retain: they are suspended"
+                " and released, so they use storage only, and Argo stops tracking them;"
+                " they are recorded as Released in status.actors. Nothing deletes a"
+                " released actor, released actors are not counted against"
+                " actors.limits, and no other workflow can reuse one."
+            )
+        ),
+    ] = None
+
+
 class WorkflowStopRequest(APIBaseModel):
     message: str | None = None
     name: str | None = None
@@ -660,6 +677,24 @@ class WorkflowTemplateDeleteResponse(APIBaseModel):
 class WorkflowTerminateRequest(APIBaseModel):
     name: str | None = None
     namespace: str | None = None
+
+
+class ActorCheckpoint(APIBaseModel):
+    id: Annotated[
+        str,
+        Field(
+            description=(
+                "ID identifies the checkpoint's snapshot to the runtime. It is opaque, and only compared for equality."
+            )
+        ),
+    ]
+    node_id: Annotated[
+        str,
+        Field(
+            alias="nodeID",
+            description="NodeID is the ID of the node the checkpoint was taken for.",
+        ),
+    ]
 
 
 class CronWorkflowStatus(APIBaseModel):
@@ -694,6 +729,38 @@ class CronWorkflowStatus(APIBaseModel):
     succeeded: Annotated[
         int | None,
         Field(description=("v3.6 and after: Succeeded counts how many times child workflows succeeded")),
+    ] = None
+
+
+class ActorTaskStatus(APIBaseModel):
+    actor_name: Annotated[
+        str,
+        Field(
+            alias="actorName",
+            description=("ActorName is the runtime name of the actor the task was handed to."),
+        ),
+    ]
+    deadline: Annotated[
+        v1_1.Time | None,
+        Field(description="Deadline is the task's absolute deadline, as dispatched."),
+    ] = None
+    dispatched_at: Annotated[
+        v1_1.Time,
+        Field(
+            alias="dispatchedAt",
+            description="DispatchedAt is when the task was handed out.",
+        ),
+    ]
+    task_result_uid: Annotated[
+        str | None,
+        Field(
+            alias="taskResultUID",
+            description=(
+                "TaskResultUID is the UID of the WorkflowTaskResult created when the"
+                " task was handed out. Only results that carry it are applied to the"
+                " node."
+            ),
+        ),
     ] = None
 
 
@@ -1635,6 +1702,11 @@ class ValueFrom(APIBaseModel):
     ] = None
 
 
+class ActorResources(APIBaseModel):
+    cpu: Annotated[resource_1.Quantity, Field(description="CPU is the actor's CPU.")]
+    memory: Annotated[resource_1.Quantity, Field(description="Memory is the actor's memory.")]
+
+
 class HTTPHeader(APIBaseModel):
     name: str
     value: str | None = None
@@ -1894,6 +1966,69 @@ class Parameter(APIBaseModel):
         Field(
             alias="valueFrom",
             description="ValueFrom is the source for the output parameter's value",
+        ),
+    ] = None
+
+
+class ActorStatus(APIBaseModel):
+    checkpoint: Annotated[
+        ActorCheckpoint | None,
+        Field(description=("Checkpoint is set while a retried step holds a checkpoint of the actor.")),
+    ] = None
+    image: Annotated[
+        str | None,
+        Field(
+            description=(
+                "Image is the image the actor was created from, recorded when it is"
+                " created. An actor's image never changes."
+            )
+        ),
+    ] = None
+    key: Annotated[
+        str | None,
+        Field(description="Key is the actor's key, empty for an actor without a key."),
+    ] = None
+    last_node_id: Annotated[
+        str | None,
+        Field(
+            alias="lastNodeID",
+            description="LastNodeID is the ID of the node that last used the actor.",
+        ),
+    ] = None
+    name: Annotated[
+        str,
+        Field(description=("Name is the actor's runtime name. Each re-creation gets a new name.")),
+    ]
+    resources: Annotated[
+        ActorResources | None,
+        Field(
+            description=(
+                "Resources are the actor's CPU and memory, recorded when it is created."
+                " resourcesDuration counts them for the steps run in the actor."
+            )
+        ),
+    ] = None
+    scope: Annotated[
+        str,
+        Field(
+            description=("Scope is the runtime's isolation scope the actor runs in: an atespace on Agent Substrate.")
+        ),
+    ]
+    state: Annotated[
+        str,
+        Field(
+            description=(
+                "State is the actor's lifecycle state: Creating, Running, Suspended,"
+                " Crashed, Deleted, or Released when actorGC Retain left the actor at"
+                " the workflow's completion."
+            )
+        ),
+    ]
+    step_count: Annotated[
+        int | None,
+        Field(
+            alias="stepCount",
+            description="StepCount is how many steps have run in the actor so far.",
         ),
     ] = None
 
@@ -2458,6 +2593,79 @@ class Synchronization(APIBaseModel):
     ] = None
 
 
+class ActorTemplate(APIBaseModel):
+    args: Annotated[
+        list[str] | None,
+        Field(description="Args are the command's arguments, as for a container."),
+    ] = None
+    command: Annotated[
+        list[str],
+        Field(description=("Command is the command to run. Nothing looks up an image's entrypoint.")),
+    ]
+    env: Annotated[
+        list[v1.EnvVar] | None,
+        Field(description=("Env are the environment variables of the command. Only literal values are allowed.")),
+    ] = None
+    fork_from: Annotated[
+        str | None,
+        Field(
+            alias="forkFrom",
+            description=(
+                "ForkFrom starts this step's actor as a copy of the actor of that key."
+                " With Key, the copy becomes that key's actor, or that key's actor is"
+                " reused if it exists. Without Key, the copy is a one-off actor."
+            ),
+        ),
+    ] = None
+    image: Annotated[
+        str | None,
+        Field(
+            description=(
+                "Image is the image the actor is created from. It is required when the"
+                " step has neither Key nor ForkFrom, and can't be set with ForkFrom."
+            )
+        ),
+    ] = None
+    key: Annotated[
+        str | None,
+        Field(
+            description=(
+                "Key names the workflow's actor this step runs in. Keys are scoped to"
+                " one io.argoproj.workflow.v1alpha1. With Image or ForkFrom, the step"
+                " creates the actor if it does not exist and reuses it if it does."
+                " Without them, the step reuses the actor, and fails if no step has"
+                " created it. Without Key, the step runs in a one-off actor, deleted"
+                " when the step finishes."
+            )
+        ),
+    ] = None
+    resources: Annotated[
+        v1.ResourceRequirements | None,
+        Field(
+            description=(
+                "Resources are the actor's CPU and memory, used when the actor is"
+                " created from Image. Only cpu and memory are allowed."
+            )
+        ),
+    ] = None
+    source: Annotated[
+        str | None,
+        Field(
+            description=(
+                "Source is a script, saved to a file whose path is the command's last"
+                " argument, as for a script template."
+            )
+        ),
+    ] = None
+    working_dir: Annotated[
+        str | None,
+        Field(
+            alias="workingDir",
+            description=("WorkingDir is the command's working directory, as for a container."),
+        ),
+    ] = None
+
+
 class LifecycleHook(APIBaseModel):
     arguments: Annotated[Arguments | None, Field(description="Arguments hold arguments to the template")] = None
     expression: Annotated[
@@ -2521,6 +2729,54 @@ class HTTP(APIBaseModel):
         ),
     ] = None
     url: Annotated[str, Field(description="URL of the HTTP Request")]
+
+
+class PodGC(APIBaseModel):
+    delete_delay_duration: Annotated[
+        str | None,
+        Field(
+            alias="deleteDelayDuration",
+            description=("DeleteDelayDuration specifies the duration before pods in the GC queue get deleted."),
+        ),
+    ] = None
+    label_selector: Annotated[
+        v1_1.LabelSelector | None,
+        Field(
+            alias="labelSelector",
+            description=(
+                "LabelSelector is the label selector to check if the pods match the"
+                " labels before being added to the pod GC queue."
+            ),
+        ),
+    ] = None
+    strategy: Annotated[
+        str | None,
+        Field(
+            description=(
+                'Strategy is the strategy to use. One of "OnPodCompletion",'
+                ' "OnPodSuccess", "OnWorkflowCompletion", "OnWorkflowSuccess". If'
+                " unset, does not delete Pods"
+            )
+        ),
+    ] = None
+
+
+class Submit(APIBaseModel):
+    arguments: Annotated[
+        Arguments | None,
+        Field(description=("Arguments extracted from the event and then set as arguments to the workflow created.")),
+    ] = None
+    metadata: Annotated[
+        v1_1.ObjectMeta | None,
+        Field(description=("Metadata optional means to customize select fields of the workflow metadata")),
+    ] = None
+    workflow_template_ref: Annotated[
+        WorkflowTemplateRef,
+        Field(
+            alias="workflowTemplateRef",
+            description="WorkflowTemplateRef the workflow template to submit",
+        ),
+    ]
 
 
 class NodeStatus(APIBaseModel):
@@ -2733,54 +2989,18 @@ class NodeStatus(APIBaseModel):
         ),
     ] = None
     type: Annotated[str, Field(description="Type indicates type of node")]
-
-
-class PodGC(APIBaseModel):
-    delete_delay_duration: Annotated[
-        str | None,
+    actor_task: Annotated[
+        ActorTaskStatus | None,
         Field(
-            alias="deleteDelayDuration",
-            description=("DeleteDelayDuration specifies the duration before pods in the GC queue get deleted."),
-        ),
-    ] = None
-    label_selector: Annotated[
-        v1_1.LabelSelector | None,
-        Field(
-            alias="labelSelector",
+            alias="actorTask",
             description=(
-                "LabelSelector is the label selector to check if the pods match the"
-                " labels before being added to the pod GC queue."
+                "ActorTask records the task of a node whose template is an actor"
+                " template, which runs in an actor instead of a pod. Nil for other"
+                " nodes. Beta. See"
+                " https://argo-workflows.readthedocs.io/en/latest/actor-template/"
             ),
         ),
     ] = None
-    strategy: Annotated[
-        str | None,
-        Field(
-            description=(
-                'Strategy is the strategy to use. One of "OnPodCompletion",'
-                ' "OnPodSuccess", "OnWorkflowCompletion", "OnWorkflowSuccess". If'
-                " unset, does not delete Pods"
-            )
-        ),
-    ] = None
-
-
-class Submit(APIBaseModel):
-    arguments: Annotated[
-        Arguments | None,
-        Field(description=("Arguments extracted from the event and then set as arguments to the workflow created.")),
-    ] = None
-    metadata: Annotated[
-        v1_1.ObjectMeta | None,
-        Field(description=("Metadata optional means to customize select fields of the workflow metadata")),
-    ] = None
-    workflow_template_ref: Annotated[
-        WorkflowTemplateRef,
-        Field(
-            alias="workflowTemplateRef",
-            description="WorkflowTemplateRef the workflow template to submit",
-        ),
-    ]
 
 
 class WorkflowEventBindingSpec(APIBaseModel):
@@ -4161,6 +4381,17 @@ class Template(APIBaseModel):
         list[v1.Volume] | None,
         Field(description=("Volumes is a list of volumes that can be mounted by containers in a template.")),
     ] = None
+    actor: Annotated[
+        ActorTemplate | None,
+        Field(
+            description=(
+                "Actor runs a command in an Agent Substrate actor instead of a pod."
+                " Available only when the workflow controller is configured with Agent"
+                " Substrate. Beta. See"
+                " https://argo-workflows.readthedocs.io/en/latest/actor-template/"
+            )
+        ),
+    ] = None
 
 
 class DAGTask(APIBaseModel):
@@ -4620,6 +4851,17 @@ class WorkflowSpec(APIBaseModel):
             description=("WorkflowTemplateRef holds a reference to a WorkflowTemplate for execution"),
         ),
     ] = None
+    actor_gc: Annotated[
+        ActorGC | None,
+        Field(
+            alias="actorGC",
+            description=(
+                "ActorGC says what happens to the workflow's keyed actors when it"
+                " completes. Defaults to deleting them. Beta. See"
+                " https://argo-workflows.readthedocs.io/en/latest/actor-template/"
+            ),
+        ),
+    ] = None
 
 
 class WorkflowStep(APIBaseModel):
@@ -4949,6 +5191,16 @@ class WorkflowStatus(APIBaseModel):
                 " (mapped by node ID). Used to prevent premature archiving and garbage"
                 " collection."
             ),
+        ),
+    ] = None
+    actors: Annotated[
+        list[ActorStatus] | None,
+        Field(
+            description=(
+                "Actors records every actor the workflow is responsible for. Each is"
+                " recorded before it starts. Beta. See"
+                " https://argo-workflows.readthedocs.io/en/latest/actor-template/"
+            )
         ),
     ] = None
 

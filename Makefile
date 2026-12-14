@@ -100,6 +100,19 @@ events-models: ## Generate the Events models portion of Argo Workflows
 	@rm $(SPEC_PATH)
 	@$(MAKE) format
 
+# Prototype: the actor template definitions come from this commit of pipekit/argo-workflows#42.
+ACTORS_SPEC_URL="https://raw.githubusercontent.com/pipekit/argo-workflows/b3974bff19c0a598c8e6fbdaec7f1033d8bd7fcf/api/openapi-spec/swagger.json"
+ACTORS_SPEC_FILE=argo-workflows-$(ARGO_WORKFLOWS_VERSION)-actors.json
+
+.PHONY: actors-models
+actors-models: ## Prototype: generate the models of $(ARGO_WORKFLOWS_VERSION) plus the actor definitions of ACTORS_SPEC_URL
+	@poetry run python scripts/actor_overlay.py $(OPENAPI_SPEC_URL) $(ACTORS_SPEC_URL) $(ACTORS_SPEC_FILE)
+	@poetry run python -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1 & echo $$! > .actors-http.pid; sleep 1; \
+		$(MAKE) models OPENAPI_SPEC_URL=http://127.0.0.1:8765/$(ACTORS_SPEC_FILE); rc=$$?; \
+		kill `cat .actors-http.pid`; rm -f .actors-http.pid $(ACTORS_SPEC_FILE); \
+		sed -i 's|^OpenAPI spec URL: http://127.0.0.1:8765/.*|OpenAPI spec URL: $(subst ",,$(OPENAPI_SPEC_URL)) with the actor definitions of $(subst ",,$(ACTORS_SPEC_URL))|' \
+			src/hera/workflows/models/__init__.py src/hera/events/models/__init__.py; exit $$rc
+
 .PHONY: models
 models: ## Generate all the Argo Workflows models
 models: workflows-models events-models
