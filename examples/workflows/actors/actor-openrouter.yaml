@@ -1,0 +1,67 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: actor-openrouter-
+spec:
+  entrypoint: main
+  templates:
+  - name: main
+    steps:
+    - - name: check-key
+        template: check-key
+    - - name: ask
+        template: ask
+        arguments:
+          parameters:
+          - name: model
+            value: '{{workflow.parameters.model}}'
+          - name: prompt
+            value: '{{workflow.parameters.prompt}}'
+  - name: check-key
+    actor:
+      image: python:3.13-alpine@sha256:b47659d21a60135f52f162f9a9234784dcef99bdbaf6cd57c8486bfd0eddb29d
+      key: agent
+      source: |-
+        import os
+        import sys
+        sys.path.append(os.getcwd())
+        import json
+        import os
+        import urllib.request
+        assert not any(('sk-or-' in v for v in os.environ.values()))
+        req = urllib.request.Request('https://openrouter.ai/api/v1/key', headers={'Authorization': 'Bearer placeholder', 'User-Agent': 'hera-actor-prototype'})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            print(json.dumps({'status': resp.status, 'key_accepted': 'data' in json.load(resp)}))
+      command:
+      - python
+  - name: ask
+    actor:
+      key: agent
+      source: |-
+        import os
+        import sys
+        sys.path.append(os.getcwd())
+        import json
+        try: model = json.loads(r'''{{inputs.parameters.model}}''')
+        except: model = r'''{{inputs.parameters.model}}'''
+        try: prompt = json.loads(r'''{{inputs.parameters.prompt}}''')
+        except: prompt = r'''{{inputs.parameters.prompt}}'''
+
+        import json
+        import urllib.request
+        body = {'model': model, 'max_tokens': 30, 'messages': [{'role': 'user', 'content': prompt}]}
+        req = urllib.request.Request('https://openrouter.ai/api/v1/chat/completions', data=json.dumps(body).encode(), headers={'Authorization': 'Bearer placeholder', 'Content-Type': 'application/json', 'User-Agent': 'hera-actor-prototype'})
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            print(json.load(resp)['choices'][0]['message']['content'])
+      command:
+      - python
+    inputs:
+      parameters:
+      - name: model
+      - name: prompt
+  arguments:
+    parameters:
+    - name: model
+      value: openai/gpt-4o-mini
+    - name: prompt
+      value: 'Reply with one word: ready'
