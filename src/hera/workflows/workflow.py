@@ -27,6 +27,7 @@ from hera.workflows._mixins import (
 from hera.workflows.async_service import AsyncWorkflowsService
 from hera.workflows.exceptions import InvalidType
 from hera.workflows.models import (
+    ActorGC,
     Affinity,
     ArtifactGC,
     ArtifactRepositoryRef,
@@ -190,6 +191,7 @@ class Workflow(
 
     # WorkflowSpec fields - https://argoproj.github.io/argo-workflows/fields/#workflowspec
     active_deadline_seconds: Annotated[Optional[int], _WorkflowModelMapper("spec.active_deadline_seconds")] = None
+    actor_gc: Annotated[Optional[ActorGC], _WorkflowModelMapper("spec.actor_gc")] = None
     affinity: Annotated[Optional[Affinity], _WorkflowModelMapper("spec.affinity")] = None
     archive_logs: Annotated[Optional[bool], _WorkflowModelMapper("spec.archive_logs")] = None
     artifact_gc: Annotated[

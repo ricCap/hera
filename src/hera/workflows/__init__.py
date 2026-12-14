@@ -6,6 +6,7 @@
 # Hera submodules should not use `from hera.workflows import X`
 # themselves, as it introduces a circular dependency.
 
+from hera.workflows.actor import Actor, ActorScript, actor
 from hera.workflows.archive import ArchiveStrategy, NoneArchiveStrategy, TarArchiveStrategy, ZipArchiveStrategy
 from hera.workflows.artifact import (
     Artifact,
@@ -85,6 +86,8 @@ from hera.workflows.workflow_template import WorkflowTemplate
 __all__ = [
     "AWSElasticBlockStoreVolume",
     "AccessMode",
+    "Actor",
+    "ActorScript",
     "ArchiveStrategy",
     "Artifact",
     "ArtifactLoader",
@@ -179,6 +182,7 @@ __all__ = [
     "WorkflowTemplate",
     "WorkflowsService",
     "ZipArchiveStrategy",
+    "actor",
     "parallel",
     "script",
 ]

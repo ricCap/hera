@@ -663,6 +663,11 @@ def script(**script_kwargs) -> Callable:
     Returns:
         Function that wraps a given function into a `Script`.
     """
+    return _decorator(Script, script_kwargs)
+
+
+def _decorator(script_cls: type[Script], script_kwargs: dict) -> Callable:
+    """Returns a decorator that wraps a function into a `script_cls`, for `script` and its variants."""
 
     def script_wrapper(func: Callable[FuncIns, FuncR]) -> Callable:
         """Wraps the given callable so it can be invoked as a Step or Task.
@@ -694,7 +699,7 @@ def script(**script_kwargs) -> Callable:
             # otherwise populate the `name` from the function name
             name = source.__name__.replace("_", "-")
 
-        s = Script(name=name, source=source, **script_kwargs)
+        s = script_cls(name=name, source=source, **script_kwargs)
 
         @wraps(func)
         def task_wrapper(*args, **kwargs) -> Union[FuncR, Step, Task, None]:
