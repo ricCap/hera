@@ -1,0 +1,58 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: actor-parallel-attempts-
+spec:
+  entrypoint: main
+  templates:
+  - name: study
+    actor:
+      image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+      key: repo
+      command:
+      - sh
+      - -c
+      - mkdir -p /repo && echo 'notes on the failing test' > /repo/notes
+  - name: attempt
+    actor:
+      forkFrom: repo
+      command:
+      - sh
+      - -c
+      - 'echo ''{{inputs.parameters.approach}}: fixed using'' $(cat /repo/notes)'
+    inputs:
+      parameters:
+      - name: approach
+  - name: review
+    actor:
+      key: repo
+      command:
+      - sh
+      - -c
+      - 'echo ''Results: {{inputs.parameters.attempts}}'''
+    inputs:
+      parameters:
+      - name: attempts
+  - name: main
+    dag:
+      tasks:
+      - name: study
+        template: study
+      - name: attempt
+        depends: study
+        template: attempt
+        withItems:
+        - smallest-diff
+        - fastest
+        - most-readable
+        arguments:
+          parameters:
+          - name: approach
+            value: '{{item}}'
+      - name: review
+        depends: attempt
+        template: review
+        arguments:
+          parameters:
+          - name: attempts
+            value: '{{tasks.attempt.outputs.result}}'

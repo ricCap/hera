@@ -1,0 +1,57 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: actor-script-
+spec:
+  entrypoint: main
+  templates:
+  - name: approve
+    suspend: {}
+  - name: main
+    steps:
+    - - name: plan
+        template: plan
+        arguments:
+          parameters:
+          - name: task
+            value: '{{workflow.parameters.task}}'
+    - - name: approve
+        template: approve
+    - - name: implement
+        template: implement
+  - name: plan
+    actor:
+      image: python:3.13-alpine@sha256:b47659d21a60135f52f162f9a9234784dcef99bdbaf6cd57c8486bfd0eddb29d
+      key: session
+      source: |-
+        import os
+        import sys
+        sys.path.append(os.getcwd())
+        import json
+        try: task = json.loads(r'''{{inputs.parameters.task}}''')
+        except: task = r'''{{inputs.parameters.task}}'''
+
+        import os
+        os.makedirs('/work', exist_ok=True)
+        with open('/work/plan.md', 'w') as f:
+            f.write(f'plan for: {task}')
+        print(open('/work/plan.md').read())
+      command:
+      - python
+    inputs:
+      parameters:
+      - name: task
+  - name: implement
+    actor:
+      key: session
+      source: |-
+        import os
+        import sys
+        sys.path.append(os.getcwd())
+        print('implementing', open('/work/plan.md').read())
+      command:
+      - python
+  arguments:
+    parameters:
+    - name: task
+      value: add a health check endpoint

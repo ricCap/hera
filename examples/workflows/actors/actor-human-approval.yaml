@@ -1,0 +1,32 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: actor-human-approval-
+spec:
+  entrypoint: main
+  templates:
+  - name: propose
+    actor:
+      image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+      key: ops
+      command:
+      - sh
+      - -c
+      - mkdir -p /work && echo 'scale the deployment to 3' > /work/fix && cat /work/fix
+  - name: approve
+    suspend: {}
+  - name: apply
+    actor:
+      key: ops
+      command:
+      - sh
+      - -c
+      - 'echo applying: $(cat /work/fix)'
+  - name: main
+    steps:
+    - - name: propose
+        template: propose
+    - - name: approve
+        template: approve
+    - - name: apply
+        template: apply

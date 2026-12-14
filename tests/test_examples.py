@@ -59,6 +59,8 @@ def _transform_workflow(obj):
         for t in w.spec.templates:
             if t.script:
                 t.script.source = InlineScriptConstructor._roundtrip(t.script.source)
+            if t.actor and t.actor.source:
+                t.actor.source = InlineScriptConstructor._roundtrip(t.actor.source)
     return w.model_dump()
 
 
@@ -72,6 +74,8 @@ def _transform_workflow_template(obj):
         for t in w.spec.templates:
             if t.script:
                 t.script.source = InlineScriptConstructor._roundtrip(t.script.source)
+            if t.actor and t.actor.source:
+                t.actor.source = InlineScriptConstructor._roundtrip(t.actor.source)
     return w.model_dump()
 
 
@@ -84,6 +88,8 @@ def _transform_cron_workflow(obj):
         for t in cwf.spec.workflow_spec.templates:
             if t.script:
                 t.script.source = InlineScriptConstructor._roundtrip(t.script.source)
+            if t.actor and t.actor.source:
+                t.actor.source = InlineScriptConstructor._roundtrip(t.actor.source)
     return cwf.model_dump()
 
 
