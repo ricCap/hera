@@ -1,6 +1,6 @@
 """Python functions run in one actor with the `actor` decorator: the second step finds the file the first wrote.
 
-Prototype: actor templates need pipekit/argo-workflows#42 and Agent Substrate.
+Prototype: actor templates need argoproj/argo-workflows#17931 and Agent Substrate.
 """
 
 from hera.workflows import Steps, Suspend, Workflow, actor

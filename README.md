@@ -1,5 +1,19 @@
 # Hera
 
+> [!WARNING]
+> This branch is a prototype that adds the **actor templates** proposed in
+> [argoproj/argo-workflows#17931](https://github.com/argoproj/argo-workflows/issues/17931): steps that run in
+> long-lived Agent Substrate actors instead of pods. It is not part of any Hera release, and may change or go away.
+>
+> ```bash
+> pip install "hera @ git+https://github.com/ricCap/hera.git@feat/actor-templates"
+> ```
+>
+> No Argo Workflows release runs actor templates: you need a workflow controller built from the proposal's branches,
+> with Agent Substrate configured. The models follow the API in
+> [`feat/agent-substrate-actor-templates-1-api`](https://github.com/ricCap/argo-workflows/tree/feat/agent-substrate-actor-templates-1-api).
+> Start with the [examples](examples/workflows/actors).
+
 | <img src="https://raw.githubusercontent.com/argoproj-labs/hera/main/docs/assets/hera-logo.svg" alt="Hera mascot"> | Hera is the go-to Python SDK to make Argo Workflows simple and intuitive. Easily turn Python functions into containerised templates that run on Kubernetes, with full access to its capabilities. |
 |---|---|
 

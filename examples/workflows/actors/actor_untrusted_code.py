@@ -1,6 +1,6 @@
 """Generated or third-party code runs in a sandboxed actor of its own, with no credentials and only allowed egress.
 
-Prototype: actor templates need pipekit/argo-workflows#42 and Agent Substrate.
+Prototype: actor templates need argoproj/argo-workflows#17931 and Agent Substrate.
 """
 
 from hera.workflows import Actor, Artifact, Container, Steps, Workflow

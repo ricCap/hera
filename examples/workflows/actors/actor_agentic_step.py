@@ -1,6 +1,6 @@
 """An agent checks a nightly data load for anomalies in a sandboxed actor of its own.
 
-Prototype: actor templates need pipekit/argo-workflows#42 and Agent Substrate.
+Prototype: actor templates need argoproj/argo-workflows#17931 and Agent Substrate.
 """
 
 from hera.workflows import Actor, Artifact, Container, Steps, Workflow

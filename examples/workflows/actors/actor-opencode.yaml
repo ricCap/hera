@@ -26,7 +26,7 @@ spec:
   - name: plan
     timeout: 20m
     actor:
-      image: localhost:5000/opencode-agent@sha256:19cf6bc0536c1c5fd7ebc6116b65244ea5451962b817d1464664e30f048a9fe9
+      image: registry.example/opencode-agent@sha256:19cf6bc0536c1c5fd7ebc6116b65244ea5451962b817d1464664e30f048a9fe9
       key: coder
       source: |-
         import os
@@ -48,10 +48,12 @@ spec:
       command:
       - python3
       env:
-      - name: OPENROUTER_API_KEY
-        value: placeholder
       - name: HOME
         value: /root
+      - name: OPENROUTER_API_KEY
+        value: unused
+      - name: OPENCODE_CONFIG_CONTENT
+        value: '{"provider": {"openrouter": {"options": {"baseURL": "https://llm-gateway.example/api/v1"}}}}'
     inputs:
       parameters:
       - name: model
@@ -75,10 +77,12 @@ spec:
       command:
       - python3
       env:
-      - name: OPENROUTER_API_KEY
-        value: placeholder
       - name: HOME
         value: /root
+      - name: OPENROUTER_API_KEY
+        value: unused
+      - name: OPENCODE_CONFIG_CONTENT
+        value: '{"provider": {"openrouter": {"options": {"baseURL": "https://llm-gateway.example/api/v1"}}}}'
     inputs:
       parameters:
       - name: model

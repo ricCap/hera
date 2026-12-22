@@ -1,4 +1,4 @@
-"""Submits the actor examples to an Argo Workflows that supports actor templates (pipekit/argo-workflows#42).
+"""Submits the actor examples to an Argo Workflows that supports actor templates (argoproj/argo-workflows#17931).
 
 Run against the branch's dev stack with the fake Agent Substrate (`make start PROFILE=actors`):
 

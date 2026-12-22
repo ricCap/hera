@@ -1,6 +1,6 @@
 """A CI pipeline sets up its environment once, then forks it for each test suite.
 
-Prototype: actor templates need pipekit/argo-workflows#42 and Agent Substrate.
+Prototype: actor templates need argoproj/argo-workflows#17931 and Agent Substrate.
 """
 
 from hera.workflows import DAG, Actor, Parameter, Workflow

@@ -1,7 +1,7 @@
 import pytest
 
 from hera.workflows import Actor, ActorScript, Env, Resources, Steps, Workflow, actor
-from hera.workflows.models import ActorGC
+from hera.workflows.models import ActorGC, WorkflowStatus
 
 IMAGE = "alpine@sha256:abc"
 
@@ -98,3 +98,16 @@ def test_workflow_sets_actor_gc():
     w = Workflow(name="w", actor_gc=ActorGC(strategy="Retain")).build()
 
     assert w.spec.actor_gc is not None and w.spec.actor_gc.strategy == "Retain"
+
+
+@pytest.mark.parametrize(
+    "actor_status",
+    [
+        {"name": "a", "state": "Running", "key": "session"},
+        {"name": "a", "state": "Suspended", "checkpoint": {"nodeID": "n", "generation": 2}},
+        {"name": "a", "state": "Running", "checkpoint": {"nodeID": "n"}},
+    ],
+)
+def test_workflow_status_reads_actors(actor_status):
+    status = WorkflowStatus.model_validate({"actors": [actor_status]})
+    assert status.model_dump(exclude_none=True, by_alias=True) == {"actors": [actor_status]}

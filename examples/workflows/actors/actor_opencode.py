@@ -3,19 +3,31 @@
 The actor keeps the repository and opencode's session between the steps, so `implement` continues the conversation
 `plan` started (`opencode run --continue`), and it uses no compute while the workflow waits at `approve`.
 
-The OpenRouter key never enters the actor: the workflow controller's ConfigMap has an egress rule (admin) for
-openrouter.ai that puts the key from a Secret in the `Authorization` header, so opencode gets a placeholder key.
+The OpenRouter key never enters the actor: opencode calls an LLM gateway that holds it, as in `actor_openrouter`, whose
+host the admin lists in `actors.substrate.egress`. The gateway must forward every path under /api/v1, not only
+/chat/completions: opencode also reads the list of models, and stops if the model is not in it.
 
-Prototype: actor templates need pipekit/argo-workflows#42 and a real Agent Substrate. The image has opencode 2.5.1
-installed (`npm install -g @opencode/cli@2.5.1` on node:22-bookworm-slim, with git and python3).
+Prototype: actor templates need argoproj/argo-workflows#17931 and a real Agent Substrate. Build and push the image
+yourself: `npm install -g @opencode/cli@2.5.1` on node:22-bookworm-slim, with git, ca-certificates and python3.
 """
+
+import json
 
 from hera.workflows import Env, Steps, Suspend, Workflow, actor
 
-OPENCODE = "localhost:5000/opencode-agent@sha256:19cf6bc0536c1c5fd7ebc6116b65244ea5451962b817d1464664e30f048a9fe9"
+# Replace with your image, pinned by digest, and your gateway.
+OPENCODE = "registry.example/opencode-agent@sha256:19cf6bc0536c1c5fd7ebc6116b65244ea5451962b817d1464664e30f048a9fe9"
+GATEWAY = "https://llm-gateway.example/api/v1"
 
-# Literal values only: the gateway replaces the placeholder key on its way to openrouter.ai.
-ENV = [Env(name="OPENROUTER_API_KEY", value="placeholder"), Env(name="HOME", value="/root")]
+ENV = [
+    Env(name="HOME", value="/root"),
+    # opencode needs a key to turn the provider on. The gateway ignores it and uses the real one.
+    Env(name="OPENROUTER_API_KEY", value="unused"),
+    Env(
+        name="OPENCODE_CONFIG_CONTENT",
+        value=json.dumps({"provider": {"openrouter": {"options": {"baseURL": GATEWAY}}}}),
+    ),
+]
 
 
 @actor(key="coder", image=OPENCODE, command=["python3"], env=ENV, timeout="20m")

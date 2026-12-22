@@ -4,7 +4,7 @@
 
 An agent studies a codebase once, then forks into copies that each try a different fix; the original reviews them.
 
-Prototype: actor templates need pipekit/argo-workflows#42 and Agent Substrate.
+Prototype: actor templates need argoproj/argo-workflows#17931 and Agent Substrate.
 
 
 === "Hera"

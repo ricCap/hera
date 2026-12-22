@@ -4,7 +4,7 @@
 
 An agent proposes a fix, its actor is suspended while a person reviews it, then the same agent applies it.
 
-Prototype: actor templates need pipekit/argo-workflows#42 and Agent Substrate.
+Prototype: actor templates need argoproj/argo-workflows#17931 and Agent Substrate.
 
 
 === "Hera"
