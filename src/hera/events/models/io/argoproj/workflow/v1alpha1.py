@@ -647,12 +647,14 @@ class ActorGC(APIBaseModel):
         str | None,
         Field(
             description=(
-                "Strategy is OnWorkflowCompletion, the default: the keyed actors are"
-                " deleted when the workflow completes. Or Retain: they are suspended"
-                " and released, so they use storage only, and Argo stops tracking them;"
-                " they are recorded as Released in status.actors. Nothing deletes a"
-                " released actor, released actors are not counted against"
-                " actors.limits, and no other workflow can reuse one."
+                "Strategy is OnWorkflowCompletion, the default, or Retain. With"
+                " OnWorkflowCompletion, the keyed actors are deleted when the workflow"
+                " completes. With Retain, they are suspended and left in the actor"
+                " runtime, so they use storage only, and status.actors records them as"
+                " Released. Argo never touches a released actor again: nothing deletes"
+                " it, no other workflow can use it, and `argo retry` refuses to retry"
+                " the io.argoproj.workflow.v1alpha1. An actor that has crashed can't be"
+                " suspended: it is left as it is, and stays recorded as Crashed."
             )
         ),
     ] = None
@@ -680,19 +682,22 @@ class WorkflowTerminateRequest(APIBaseModel):
 
 
 class ActorCheckpoint(APIBaseModel):
-    id: Annotated[
-        str,
+    generation: Annotated[
+        int | None,
         Field(
             description=(
-                "ID identifies the checkpoint's snapshot to the runtime. It is opaque, and only compared for equality."
+                "Generation is the actor runtime's generation of the actor snapshot"
+                " that is the checkpoint, which a failed attempt's actor is reverted"
+                " to. It is 0 when the actor had run no step before the first attempt:"
+                " a failed attempt's actor is then deleted and created again."
             )
         ),
-    ]
+    ] = None
     node_id: Annotated[
         str,
         Field(
             alias="nodeID",
-            description="NodeID is the ID of the node the checkpoint was taken for.",
+            description=("NodeID is the ID of the retried step's Retry node, whose attempts the checkpoint is for."),
         ),
     ]
 
@@ -737,7 +742,7 @@ class ActorTaskStatus(APIBaseModel):
         str,
         Field(
             alias="actorName",
-            description=("ActorName is the runtime name of the actor the task was handed to."),
+            description="ActorName is the name of the actor the step was given to.",
         ),
     ]
     deadline: Annotated[
@@ -748,7 +753,7 @@ class ActorTaskStatus(APIBaseModel):
         v1_1.Time,
         Field(
             alias="dispatchedAt",
-            description="DispatchedAt is when the task was handed out.",
+            description=("DispatchedAt is when the controller offered the task to argo-agent."),
         ),
     ]
     task_result_uid: Annotated[
@@ -757,8 +762,8 @@ class ActorTaskStatus(APIBaseModel):
             alias="taskResultUID",
             description=(
                 "TaskResultUID is the UID of the WorkflowTaskResult created when the"
-                " task was handed out. Only results that carry it are applied to the"
-                " node."
+                " step was given to the actor. Only results that carry it are applied"
+                " to the node."
             ),
         ),
     ] = None
@@ -1979,8 +1984,9 @@ class ActorStatus(APIBaseModel):
         str | None,
         Field(
             description=(
-                "Image is the image the actor was created from, recorded when it is"
-                " created. An actor's image never changes."
+                "Image is the image the actor was created from, or that of the actor it"
+                " was forked from, recorded when it is created. An actor's image never"
+                " changes."
             )
         ),
     ] = None
@@ -1992,12 +1998,12 @@ class ActorStatus(APIBaseModel):
         str | None,
         Field(
             alias="lastNodeID",
-            description="LastNodeID is the ID of the node that last used the actor.",
+            description=("LastNodeID is the ID of the node that uses the actor, or that last used it."),
         ),
     ] = None
     name: Annotated[
         str,
-        Field(description=("Name is the actor's runtime name. Each re-creation gets a new name.")),
+        Field(description=("Name is the actor's name in the actor runtime. Each re-creation gets a new name.")),
     ]
     resources: Annotated[
         ActorResources | None,
@@ -2008,19 +2014,14 @@ class ActorStatus(APIBaseModel):
             )
         ),
     ] = None
-    scope: Annotated[
-        str,
-        Field(
-            description=("Scope is the runtime's isolation scope the actor runs in: an atespace on Agent Substrate.")
-        ),
-    ]
     state: Annotated[
         str,
         Field(
             description=(
                 "State is the actor's lifecycle state: Creating, Running, Suspended,"
-                " Crashed, Deleted, or Released when actorGC Retain left the actor at"
-                " the workflow's completion."
+                " Crashed, Deleted, or Released when actorGC Retain left the actor"
+                " suspended at the workflow's completion. Retain leaves a crashed actor"
+                " too, whose state stays Crashed."
             )
         ),
     ]
@@ -2028,7 +2029,12 @@ class ActorStatus(APIBaseModel):
         int | None,
         Field(
             alias="stepCount",
-            description="StepCount is how many steps have run in the actor so far.",
+            description=(
+                "StepCount is how many steps have been given to the actor so far,"
+                " counting each attempt of a retried step. It goes back to 0 when the"
+                " step that created the actor has a retryStrategy and fails, because"
+                " the actor is then deleted and its key reads as never created."
+            ),
         ),
     ] = None
 
@@ -2613,7 +2619,8 @@ class ActorTemplate(APIBaseModel):
             description=(
                 "ForkFrom starts this step's actor as a copy of the actor of that key."
                 " With Key, the copy becomes that key's actor, or that key's actor is"
-                " reused if it exists. Without Key, the copy is a one-off actor."
+                " reused if it exists. Without Key, the copy is a one-off actor. The"
+                " step fails if no step has created the actor to copy."
             ),
         ),
     ] = None
@@ -2621,7 +2628,9 @@ class ActorTemplate(APIBaseModel):
         str | None,
         Field(
             description=(
-                "Image is the image the actor is created from. It is required when the"
+                "Image is the image the actor is created from, pinned by digest, as in"
+                " `name@sha256:<digest>`. If the step reuses an existing actor, it must"
+                " be the image that actor was created from. It is required when the"
                 " step has neither Key nor ForkFrom, and can't be set with ForkFrom."
             )
         ),
@@ -2630,12 +2639,19 @@ class ActorTemplate(APIBaseModel):
         str | None,
         Field(
             description=(
-                "Key names the workflow's actor this step runs in. Keys are scoped to"
-                " one io.argoproj.workflow.v1alpha1. With Image or ForkFrom, the step"
-                " creates the actor if it does not exist and reuses it if it does."
-                " Without them, the step reuses the actor, and fails if no step has"
-                " created it. Without Key, the step runs in a one-off actor, deleted"
-                " when the step finishes."
+                "Key names the workflow's actor this step runs in. Each workflow has"
+                " its own keys, at most 100. With Image or ForkFrom, the step creates"
+                " the actor if it does not exist and reuses it if it does. Without"
+                " them, the step reuses the actor, and fails if no step has created it."
+                " An actor that a step has run in is not created again if it goes"
+                " missing: the step then fails. Without Key, the step runs in a one-off"
+                " actor, deleted when the step finishes. `argo retry` and `argo"
+                " resubmit --memoized` refuse to run a step with Key or ForkFrom again."
+                " `argo retry` also refuses a workflow whose exit handler ran such a"
+                " step, or that released an actor (actorGC Retain). `argo resubmit"
+                " --memoized` also refuses to keep a step that used a key, as the new"
+                " workflow has none of the old one's actors. `argo resubmit` without"
+                " --memoized always works."
             )
         ),
     ] = None
@@ -2643,8 +2659,13 @@ class ActorTemplate(APIBaseModel):
         v1.ResourceRequirements | None,
         Field(
             description=(
-                "Resources are the actor's CPU and memory, used when the actor is"
-                " created from Image. Only cpu and memory are allowed."
+                "Resources are the CPU and memory of the actor created from Image, and"
+                " can only be set with it. For each, the limit is used, or the request"
+                " if there is no limit; each must be more than 0, and at most the"
+                " largest actor size the workflow controller allows. Unset, the actor"
+                " gets 1 CPU and 1Gi of memory. The whole size is reserved for the"
+                " actor for as long as it runs, whether or not the step uses it. Only"
+                " cpu and memory are allowed."
             )
         ),
     ] = None
@@ -2994,10 +3015,9 @@ class NodeStatus(APIBaseModel):
         Field(
             alias="actorTask",
             description=(
-                "ActorTask records the task of a node whose template is an actor"
-                " template, which runs in an actor instead of a pod. Nil for other"
-                " nodes. Beta. See"
-                " https://argo-workflows.readthedocs.io/en/latest/actor-template/"
+                "ActorTask records how the step of a node whose template is an actor"
+                " template was given to its actor, which runs it instead of a pod. Nil"
+                " for other nodes."
             ),
         ),
     ] = None
@@ -4385,10 +4405,10 @@ class Template(APIBaseModel):
         ActorTemplate | None,
         Field(
             description=(
-                "Actor runs a command in an Agent Substrate actor instead of a pod."
-                " Available only when the workflow controller is configured with Agent"
-                " Substrate. Beta. See"
-                " https://argo-workflows.readthedocs.io/en/latest/actor-template/"
+                "Actor runs a command in an actor, a sandbox of the workflow"
+                " controller's actor runtime, instead of a pod. Beta: the workflow"
+                " controller has no actor runtime, so it fails every workflow with an"
+                " actor template."
             )
         ),
     ] = None
@@ -4857,8 +4877,7 @@ class WorkflowSpec(APIBaseModel):
             alias="actorGC",
             description=(
                 "ActorGC says what happens to the workflow's keyed actors when it"
-                " completes. Defaults to deleting them. Beta. See"
-                " https://argo-workflows.readthedocs.io/en/latest/actor-template/"
+                " completes. Defaults to deleting them."
             ),
         ),
     ] = None
@@ -5197,9 +5216,7 @@ class WorkflowStatus(APIBaseModel):
         list[ActorStatus] | None,
         Field(
             description=(
-                "Actors records every actor the workflow is responsible for. Each is"
-                " recorded before it starts. Beta. See"
-                " https://argo-workflows.readthedocs.io/en/latest/actor-template/"
+                "Actors records every actor the workflow is responsible for. Each is recorded before it starts."
             )
         ),
     ] = None

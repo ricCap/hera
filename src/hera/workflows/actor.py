@@ -1,6 +1,6 @@
 """The `hera.workflows.actor` module provides actor templates, which run in Agent Substrate actors instead of pods.
 
-Prototype: actor templates come from pipekit/argo-workflows#42 and are not in any Argo Workflows release.
+Prototype: actor templates are a proposal and are not in any Argo Workflows release.
 
 See <https://github.com/argoproj/argo-workflows/issues/17931> for the proposal.
 """
