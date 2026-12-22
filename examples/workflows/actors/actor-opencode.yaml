@@ -48,12 +48,10 @@ spec:
       command:
       - python3
       env:
+      - name: OPENROUTER_API_KEY
+        value: placeholder
       - name: HOME
         value: /root
-      - name: OPENROUTER_API_KEY
-        value: unused
-      - name: OPENCODE_CONFIG_CONTENT
-        value: '{"provider": {"openrouter": {"options": {"baseURL": "https://llm-gateway.example/api/v1"}}}}'
     inputs:
       parameters:
       - name: model
@@ -77,12 +75,10 @@ spec:
       command:
       - python3
       env:
+      - name: OPENROUTER_API_KEY
+        value: placeholder
       - name: HOME
         value: /root
-      - name: OPENROUTER_API_KEY
-        value: unused
-      - name: OPENCODE_CONFIG_CONTENT
-        value: '{"provider": {"openrouter": {"options": {"baseURL": "https://llm-gateway.example/api/v1"}}}}'
     inputs:
       parameters:
       - name: model

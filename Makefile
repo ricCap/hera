@@ -100,8 +100,8 @@ events-models: ## Generate the Events models portion of Argo Workflows
 	@rm $(SPEC_PATH)
 	@$(MAKE) format
 
-# Prototype: the actor template definitions come from this commit of ricCap/argo-workflows, branch feat/agent-substrate-actor-templates-1-api.
-ACTORS_SPEC_URL="https://raw.githubusercontent.com/ricCap/argo-workflows/375cab0cd89b0719df1f5e2346510c225f12ff21/api/openapi-spec/swagger.json"
+# Prototype: the actor template definitions come from this commit of ricCap/argo-workflows, branch feat/agent-substrate-actor-templates.
+ACTORS_SPEC_URL="https://raw.githubusercontent.com/ricCap/argo-workflows/e64dd89666be369aa03a9f4205f06ead056e0022/api/openapi-spec/swagger.json"
 ACTORS_SPEC_FILE=argo-workflows-$(ARGO_WORKFLOWS_VERSION)-actors.json
 
 .PHONY: actors-models

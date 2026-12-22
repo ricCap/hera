@@ -7,9 +7,9 @@ A coding agent (opencode) plans a fix, waits for approval, then applies it, in o
 The actor keeps the repository and opencode's session between the steps, so `implement` continues the conversation
 `plan` started (`opencode run --continue`), and it uses no compute while the workflow waits at `approve`.
 
-The OpenRouter key never enters the actor: opencode calls an LLM gateway that holds it, as in `actor_openrouter`, whose
-host the admin lists in `actors.substrate.egress`. The gateway must forward every path under /api/v1, not only
-/chat/completions: opencode also reads the list of models, and stops if the model is not in it.
+The OpenRouter key never enters the actor: the workflow controller's ConfigMap has an egress rule (admin) for
+openrouter.ai that puts the key from a Secret in the `Authorization` header, as in `actor_openrouter`, so opencode gets
+a placeholder key.
 
 Prototype: actor templates need argoproj/argo-workflows#17931 and a real Agent Substrate. Build and push the image
 yourself: `npm install -g @opencode/cli@2.5.1` on node:22-bookworm-slim, with git, ca-certificates and python3.
@@ -18,23 +18,13 @@ yourself: `npm install -g @opencode/cli@2.5.1` on node:22-bookworm-slim, with gi
 === "Hera"
 
     ```python linenums="1"
-    import json
-
     from hera.workflows import Env, Steps, Suspend, Workflow, actor
 
-    # Replace with your image, pinned by digest, and your gateway.
+    # Replace with your image, pinned by digest.
     OPENCODE = "registry.example/opencode-agent@sha256:19cf6bc0536c1c5fd7ebc6116b65244ea5451962b817d1464664e30f048a9fe9"
-    GATEWAY = "https://llm-gateway.example/api/v1"
 
-    ENV = [
-        Env(name="HOME", value="/root"),
-        # opencode needs a key to turn the provider on. The gateway ignores it and uses the real one.
-        Env(name="OPENROUTER_API_KEY", value="unused"),
-        Env(
-            name="OPENCODE_CONFIG_CONTENT",
-            value=json.dumps({"provider": {"openrouter": {"options": {"baseURL": GATEWAY}}}}),
-        ),
-    ]
+    # Literal values only: the gateway replaces the placeholder key on its way to openrouter.ai.
+    ENV = [Env(name="OPENROUTER_API_KEY", value="placeholder"), Env(name="HOME", value="/root")]
 
 
     @actor(key="coder", image=OPENCODE, command=["python3"], env=ENV, timeout="20m")
@@ -146,12 +136,10 @@ yourself: `npm install -g @opencode/cli@2.5.1` on node:22-bookworm-slim, with gi
           command:
           - python3
           env:
+          - name: OPENROUTER_API_KEY
+            value: placeholder
           - name: HOME
             value: /root
-          - name: OPENROUTER_API_KEY
-            value: unused
-          - name: OPENCODE_CONFIG_CONTENT
-            value: '{"provider": {"openrouter": {"options": {"baseURL": "https://llm-gateway.example/api/v1"}}}}'
         inputs:
           parameters:
           - name: model
@@ -175,12 +163,10 @@ yourself: `npm install -g @opencode/cli@2.5.1` on node:22-bookworm-slim, with gi
           command:
           - python3
           env:
+          - name: OPENROUTER_API_KEY
+            value: placeholder
           - name: HOME
             value: /root
-          - name: OPENROUTER_API_KEY
-            value: unused
-          - name: OPENCODE_CONFIG_CONTENT
-            value: '{"provider": {"openrouter": {"options": {"baseURL": "https://llm-gateway.example/api/v1"}}}}'
         inputs:
           parameters:
           - name: model
